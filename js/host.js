@@ -1,8 +1,9 @@
 // Host (game admin) screen. The host's browser is the referee: it holds the
 // game state, checks guesses, runs the clocks and broadcasts state to players.
-import { loadStations, inPlay, judge, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612170955';
-import { connect } from './net.js?v=202612170955';
-import { createMap } from './map.js?v=202612170955';
+import { loadStations, inPlay, judge, HINT_AFTER, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612171135';
+import { connect } from './net.js?v=202612171135';
+import { timerFx } from './timerfx.js?v=202612171135';
+import { createMap } from './map.js?v=202612171135';
 
 const $ = s => document.querySelector(s);
 const RESULT_MS = 2600;
@@ -83,22 +84,36 @@ export async function runHost(room) {
     if (S.settings.mode === 'relay') relayMsg(p, m); else ffaMsg(p, m);
   }
 
+  // Relay: one guess per turn. A missed station carries over to the next turn;
+  // once it has been missed HINT_AFTER times, the player on turn may use a hint or skip it.
+  const missesOf = st => (st == null ? 0 : (S.relay.misses[st] || 0));
   function relayMsg(p, m) {
     const tu = S.relay.turn;
     if (!tu || tu.phase !== 'guess' || tu.pid !== p.id) return;
     const open = new Set(S.game.pool); solvedSet().forEach(i => open.delete(i));
     if (m.t === 'pick' && S.settings.pick === 'player' && open.has(m.st)) { tu.st = m.st; return change(); }
+    if (m.t === 'skip' && missesOf(tu.st) >= HINT_AFTER) {
+      S.relay.carry = null;
+      const rest = [...open].filter(i => i !== tu.st);
+      if (!rest.length) return;
+      tu.st = S.settings.pick === 'random' ? rest[Math.floor(Math.random() * rest.length)] : null;
+      tu.endsAt = Date.now() + S.settings.turnSec * 1000; tu.skips = (tu.skips || 0) + 1;
+      return change();
+    }
     if (m.t === 'guess') {
       const st = S.settings.pick === 'player' ? (open.has(m.st) ? m.st : tu.st) : tu.st;
       if (st == null || !open.has(st)) return;
       tu.st = st;
-      const r = judge(data, st, m.text);
-      if (r.ok) { S.relay.solved.push([st, tu.team, p.id]); p.score++; }
+      const text = String(m.text || '').slice(0, 40);
+      const r = judge(data, st, text);
+      if (r.ok) { S.relay.solved.push([st, tu.team, p.id]); p.score++; S.relay.carry = null; }
+      else miss(st);
       tu.phase = 'result'; tu.endsAt = Date.now() + RESULT_MS;
-      tu.result = { ok: r.ok, st, text: String(m.text || '').slice(0, 40), msg: r.msg, name: r.ok ? data.ST[st].name : null };
+      tu.result = { ok: r.ok, st, text, msg: r.msg, name: r.ok ? data.ST[st].name : null };
       change();
     }
   }
+  function miss(st) { if (st == null) return; S.relay.misses[st] = missesOf(st) + 1; S.relay.carry = st; }
 
   function ffaMsg(p, m) {
     if (m.t !== 'claim' || p.team < 0) return;
@@ -123,7 +138,7 @@ export async function runHost(room) {
     const now = Date.now();
     S.game = { startedAt: now, endsAt: now + S.settings.minutes * 60000, pool };
     S.relay = S.ffa = null;
-    if (S.settings.mode === 'relay') { S.relay = { order: -1, ptr: Array(teamCount()).fill(0), turn: null, solved: [] }; nextTurn(); }
+    if (S.settings.mode === 'relay') { S.relay = { order: -1, ptr: Array(teamCount()).fill(0), turn: null, solved: [], misses: {}, carry: null }; nextTurn(); }
     else S.ffa = { solved: Array.from({ length: teamCount() }, () => ({})) };
     S.phase = 'playing'; lastView = ''; change();
   }
@@ -138,7 +153,8 @@ export async function runHost(room) {
         const idx = (R.ptr[t] + j) % ms.length;
         if (!isOn(ms[idx])) continue;
         R.order = t; R.ptr[t] = idx + 1;
-        R.turn = { team: t, pid: ms[idx].id, st: S.settings.pick === 'random' ? open[Math.floor(Math.random() * open.length)] : null, phase: 'guess', endsAt: Date.now() + S.settings.turnSec * 1000, result: null };
+        const carry = R.carry != null && open.includes(R.carry) ? R.carry : null;
+        R.turn = { team: t, pid: ms[idx].id, st: carry ?? (S.settings.pick === 'random' ? open[Math.floor(Math.random() * open.length)] : null), phase: 'guess', endsAt: Date.now() + S.settings.turnSec * 1000, result: null };
         return change();
       }
     }
@@ -154,7 +170,7 @@ export async function runHost(room) {
       else if (S.relay) {
         const tu = S.relay.turn;
         if (!tu) nextTurn();
-        else if (tu.phase === 'guess' && now >= tu.endsAt) { tu.phase = 'result'; tu.endsAt = now + RESULT_MS; tu.result = { ok: false, timeout: true, st: tu.st }; change(); }
+        else if (tu.phase === 'guess' && now >= tu.endsAt) { tu.phase = 'result'; tu.endsAt = now + RESULT_MS; tu.result = { ok: false, timeout: true, st: tu.st }; miss(tu.st); change(); }
         else if (tu.phase === 'result' && now >= tu.endsAt) nextTurn();
         else if (tu.phase === 'guess' && !present.has(tu.pid) && now - (tu.endsAt - S.settings.turnSec * 1000) > 3000) nextTurn(); // skip a player who dropped
       }
@@ -171,7 +187,7 @@ export async function runHost(room) {
       players: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, score: p.score, on: isOn(p) })),
       scores: scores(), pool: S.game?.pool || null,
       gameRemain: S.game ? Math.max(0, S.game.endsAt - (S.game.endedAt || now)) : 0,
-      relay: S.relay ? { solved: S.relay.solved, turn: tu ? { team: tu.team, pid: tu.pid, st: tu.st, phase: tu.phase, remain: Math.max(0, tu.endsAt - now), result: tu.result } : null } : null,
+      relay: S.relay ? { solved: S.relay.solved, turn: tu ? { team: tu.team, pid: tu.pid, st: tu.st, phase: tu.phase, remain: Math.max(0, tu.endsAt - now), result: tu.result, misses: missesOf(tu.st) } : null } : null,
       // Each team's finds. Players only draw their own team's (see play.js).
       ffa: S.ffa ? S.ffa.solved.map(m => Object.entries(m).map(([st, pid]) => [+st, pid])) : null,
     };
@@ -295,8 +311,8 @@ export async function runHost(room) {
     if (prevMap) { prevMap.paint({ playable: new Set(inPlay(data.ST, st.lines)) }); prevMap.dimLines(st.lines.length === LINES.length ? null : st.lines); }
     document.querySelectorAll('.relay-only').forEach(e => (e.style.display = st.mode === 'relay' ? '' : 'none'));
     $('#modehelp').textContent = st.mode === 'relay'
-      ? 'Teams take turns. One player guesses one station within the turn time; nobody else can guess. Correct stations are shown to everyone.'
-      : 'Everyone guesses at once, as many stations as they can. Each team only sees its own finds.';
+      ? `Teams take turns. The player on turn gets one guess within the turn time; nobody else can guess. A missed station stays up for the next player. Once it has been missed ${HINT_AFTER} times, the player on turn can use a hint or skip to a new station. Correct stations are shown to everyone.`
+      : `Everyone guesses at once, as many stations as they can. Each team only sees its own finds. A hint unlocks after ${HINT_AFTER} wrong tries on a station.`;
     $('#poolcount').textContent = `${inPlay(data.ST, st.lines).length} stations in play.`;
     const n = S.players.length;
     $('#pcount').textContent = `${n} player${n === 1 ? '' : 's'}`;
@@ -356,7 +372,7 @@ export async function runHost(room) {
       $('#reveal').onclick = () => { revealAll = !revealAll; renderGame(); };
     }
   }
-  let revealAll = false;
+  let revealAll = false, fx = null;
   function endCard(sc) {
     const order = sc.map((s, t) => [s, t]).sort((a, b) => b[0] - a[0]);
     const top = order[0][0], winners = order.filter(o => o[0] === top);
@@ -373,6 +389,7 @@ export async function runHost(room) {
     t.hidden = !on; if (!on) return;
     const rem = S.phase === 'playing' ? S.game.endsAt - Date.now() : 0;
     t.textContent = fmtTime(rem); t.classList.toggle('low', rem < 30000);
+    fx = fx || timerFx(t, () => $('#wrap')); fx(rem, S.phase === 'playing');
     const b = $('#banner'); if (!b) return;
     const tu = S.relay?.turn;
     if (S.phase !== 'playing' || !S.relay) { b.className = 'banner'; return; }
@@ -380,11 +397,11 @@ export async function runHost(room) {
     const p = P(tu.pid), who = `${teamName(tu.team)} · ${esc(p?.name || '?')}`;
     if (tu.phase === 'guess') {
       b.className = 'banner show';
-      b.innerHTML = `<span class="dot" style="background:${TEAM_COLORS[tu.team]}"></span> ${who} ${tu.st == null ? 'is picking a station' : 'is guessing'}<span class="cd">${Math.ceil(Math.max(0, tu.endsAt - Date.now()) / 1000)}s</span>`;
+      b.innerHTML = `<span class="dot" style="background:${TEAM_COLORS[tu.team]}"></span> ${who} ${tu.st == null ? 'is picking a station' : 'is guessing'}${missesOf(tu.st) ? ` · missed ${missesOf(tu.st)}×` : ''}<span class="cd">${Math.ceil(Math.max(0, tu.endsAt - Date.now()) / 1000)}s</span>`;
     } else {
       const r = tu.result || {};
       b.className = 'banner show ' + (r.ok ? 'good' : 'badr');
-      b.textContent = r.ok ? `${p?.name} got ${r.name}! +1 ${teamName(tu.team)}` : r.timeout ? `Time's up for ${p?.name}` : `${p?.name} guessed "${r.text}". Not right.`;
+      b.textContent = r.ok ? `${p?.name} got ${r.name}! +1 ${teamName(tu.team)}` : r.timeout ? `Time's up for ${p?.name}. No point.` : `${p?.name} guessed "${r.text}". Not right.`;
     }
   }
 

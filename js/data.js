@@ -34,7 +34,7 @@ const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCo
 let cache = null;
 export async function loadStations() {
   if (cache) return cache;
-  const raw = await (await fetch('assets/stations.json?v=202612170955')).json();
+  const raw = await (await fetch('assets/stations.json?v=202612171135')).json();
   const ST = raw.map((r, i) => {
     const lines = r.c.map(c => BY_RGB[c.replace(/rgb\(|\)| /g, '')]).filter(Boolean);
     const name = dec(r.n);
@@ -72,3 +72,13 @@ export const fmtTime = ms => {
 };
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Hints unlock after this many wrong tries on one station.
+export const HINT_AFTER = 4;
+// Level 1: word and letter count as blanks. Level 2: also the first letter of each word.
+export function hintText(name, level) {
+  const words = name.split(' ');
+  const pat = words.map(w => w.split('').map((ch, ci) => (level >= 2 && ci === 0) ? ch : (/[A-Za-z0-9]/.test(ch) ? '_' : ch)).join(' ')).join('   ');
+  const label = level >= 2 ? 'Starts with: ' : `${words.length} word${words.length > 1 ? 's' : ''}, ${name.replace(/[^A-Za-z0-9]/g, '').length} letters: `;
+  return { label, pat };
+}

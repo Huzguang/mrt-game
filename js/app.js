@@ -1,6 +1,6 @@
 // Routes: ?host=CODE (admin screen), ?room=CODE (player), otherwise the landing page.
-import { online } from './net.js?v=202612170955';
-import { esc } from './data.js?v=202612170955';
+import { online } from './net.js?v=202612171135';
+import { esc } from './data.js?v=202612171135';
 
 const q = new URLSearchParams(location.search);
 const clean = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -10,9 +10,9 @@ const keep = q.has('demo') ? '&demo' : '';
 if (q.has('host')) {
   let code = clean(q.get('host'));
   if (!code) { code = newCode(); history.replaceState(null, '', '?host=' + code + keep); }
-  import('./host.js?v=202612170955').then(m => m.runHost(code)).catch(fail);
+  import('./host.js?v=202612171135').then(m => m.runHost(code)).catch(fail);
 } else if (q.get('room')) {
-  import('./play.js?v=202612170955').then(m => m.runPlayer(clean(q.get('room')))).catch(fail);
+  import('./play.js?v=202612171135').then(m => m.runPlayer(clean(q.get('room')))).catch(fail);
 } else {
   document.getElementById('app').innerHTML = `<div class="landing">
     <h1>MRT Team Challenge</h1>

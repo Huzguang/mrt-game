@@ -1,7 +1,8 @@
 // Player screen: join, wait in the lobby, then play on the map.
-import { loadStations, judge, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612170955';
-import { connect, online } from './net.js?v=202612170955';
-import { createMap } from './map.js?v=202612170955';
+import { loadStations, judge, HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612171135';
+import { connect, online } from './net.js?v=202612171135';
+import { timerFx } from './timerfx.js?v=202612171135';
+import { createMap } from './map.js?v=202612171135';
 
 const $ = s => document.querySelector(s);
 
@@ -14,6 +15,8 @@ export async function runPlayer(room) {
   let name = store.getItem('mrt-name-' + room) || '';
   let G = null, at = 0, view = '', map = null, panelSt = null, lastCenter = null, sheet = false, revealAll = false;
   const pending = new Map(); // FFA: station -> {text, sent}
+  const tries = new Map(); // FFA: station -> my wrong tries
+  let hintLvl = 0, shownTry = 0, prevScores = null, fx = null;
 
   document.body.className = '';
   $('#app').innerHTML = `<header><h1>MRT Team Challenge</h1><span class="sp"></span><span id="hinfo" class="row"></span><span class="timer" id="ptimer" hidden></span></header>
@@ -77,15 +80,18 @@ export async function runPlayer(room) {
     } else if (v === 'lobby') {
       V.innerHTML = `<div class="wait"><div class="card" id="lob"></div></div>`;
     } else {
-      V.innerHTML = `<div class="stage"><div id="wrap"><div class="banner" id="banner"></div>
+      V.innerHTML = `<div class="strip" id="strip" aria-label="Team scores"></div><div class="stage"><div id="wrap"><div class="banner" id="banner"></div>
         <div id="panel" class="no-map" role="dialog" aria-label="Guess the station">
           <div class="ph-top"><div class="chips" id="chips"></div><button class="x" id="close" aria-label="Close">×</button></div>
           <form class="g" id="gf" autocomplete="off"><input id="guess" placeholder="Station name" autocapitalize="words" spellcheck="false" aria-label="Station name"><button class="pri" type="submit">Guess</button></form>
-          <div class="fb" id="fb"></div></div>
+          <div class="fb" id="fb"></div><div class="fb" id="hintbox"></div>
+          <div class="hintrow"><button type="button" id="hint">Hint</button><button type="button" id="skip" hidden>Skip station</button><span class="lock" id="lock"></span></div></div>
         <div class="sheet no-map" id="sheet"></div><div id="ov"></div></div></div>`;
       $('#close').onclick = closePanel;
       $('#gf').onsubmit = submit;
       $('#guess').oninput = e => (e.target.className = '');
+      $('#hint').onclick = () => { if (panelSt === null || panelSt < 0) return; hintLvl = Math.min(2, hintLvl + 1); updHint(); };
+      $('#skip').onclick = () => { if (myTurn()) { send({ t: 'skip' }); $('#skip').disabled = true; lastCenter = null; } };
       createMap($('#wrap'), data, { onSelect }).then(m => { map = m; renderGame(); });
     }
   }
@@ -93,7 +99,7 @@ export async function runPlayer(room) {
   function renderHeader() {
     const p = me(), t = myTeam();
     const sc = G?.scores?.[t];
-    $('#hinfo').innerHTML = p ? `<span class="badge"><span class="dot" style="background:${TEAM_COLORS[t] || '#999'}"></span>${t >= 0 ? teamName(t) : 'No team yet'}${G.phase !== 'lobby' && t >= 0 ? ` · ${sc ?? 0} pt${(sc ?? 0) === 1 ? '' : 's'}` : ''}</span>
+    $('#hinfo').innerHTML = p ? `<span class="badge"><span class="dot" style="background:${TEAM_COLORS[t] || '#999'}"></span>${t >= 0 ? teamName(t) : 'No team yet'}</span>
       ${view === 'game' ? '<button class="ghost" id="sb" style="min-height:36px">Scores</button>' : ''}` : '';
     const sb = $('#sb'); if (sb) sb.onclick = () => { sheet = !sheet; renderGame(); };
   }
@@ -126,9 +132,22 @@ export async function runPlayer(room) {
       map?.select(st); panelSt = st;
       $('#chips').innerHTML = data.ST[st].lines.map(l => `<span class="chip"><b style="background:${l.color}"></b>${l.name}${l.code === 'LRT' ? '' : ' Line'}</span>`).join('');
       const g = $('#guess'); g.value = ''; g.className = ''; g.disabled = false; fb('');
+      hintLvl = 0; shownTry = 0; $('#skip').disabled = false; updHint();
       $('#panel').classList.add('show');
       if (matchMedia('(pointer:fine)').matches || G.relay) g.focus({ preventScroll: true });
     }
+  }
+  const curTries = () => (G?.relay ? (tu()?.misses || 0) : (tries.get(panelSt) || 0));
+  function updHint() {
+    if (panelSt === null || panelSt < 0) return;
+    const n = curTries(), open = n >= HINT_AFTER;
+    const hb = $('#hintbox'), h = $('#hint');
+    h.disabled = !open || hintLvl >= 2;
+    h.textContent = hintLvl ? 'More hint' : 'Hint';
+    $('#skip').hidden = !(G.relay && open && myTurn());
+    $('#lock').textContent = open ? '' : G.relay ? `Hint unlocks after this station is missed ${HINT_AFTER} times (${n}/${HINT_AFTER})` : `Hint unlocks after ${HINT_AFTER} wrong tries (${n}/${HINT_AFTER})`;
+    hb.innerHTML = '';
+    if (open && hintLvl) { const { label, pat } = hintText(data.ST[panelSt].name, hintLvl); const sp = document.createElement('span'); sp.className = 'pat'; sp.textContent = pat; hb.append(label, sp); }
   }
   function closePanel() { map?.select(null); panelSt = null; $('#panel')?.classList.remove('show'); }
   function fb(t, c) { const f = $('#fb'); if (f) { f.textContent = t; f.className = 'fb ' + (c || ''); } }
@@ -149,12 +168,15 @@ export async function runPlayer(room) {
       pending.set(st, { text, sent: Date.now() }); send({ t: 'claim', st, text });
       g.className = 'good'; fb(r.msg, 'ok'); map.pulse(st); renderGame();
       setTimeout(() => { if (panelSt === st) closePanel(); }, 900);
-    } else { g.className = 'bad'; fb(r.msg, 'bad'); shake(); g.select(); }
+    } else { tries.set(st, (tries.get(st) || 0) + 1); g.className = 'bad'; fb(r.msg, 'bad'); shake(); g.select(); updHint(); }
   }
 
   function renderGame() {
     if (!G || view !== 'game') return;
     const t = myTeam(), ended = G.phase === 'ended';
+    const sc = G.scores || [];
+    $('#strip').innerHTML = sc.map((v, tm) => `<span class="ts${tm === t ? ' me' : ''}${prevScores && v > (prevScores[tm] ?? 0) ? ' up' : ''}"><span class="dot" style="background:${TEAM_COLORS[tm]}"></span>${teamName(tm)}${tm === t ? ' (you)' : ''} <b>${v}</b></span>`).join('');
+    prevScores = sc.slice();
     const sh = $('#sheet'); sh.classList.toggle('show', sheet);
     sh.innerHTML = `<div class="row"><h2 style="flex:1;margin:0">Scores</h2><button class="x" id="shx" aria-label="Close">×</button></div>` + scoreRows();
     $('#shx').onclick = () => { sheet = false; renderGame(); };
@@ -174,13 +196,18 @@ export async function runPlayer(room) {
       map.selectable = myTurn() && G.settings.pick === 'player';
       $('#wrap').classList.toggle('nosel', !map.selectable);
       if (x && x.st != null && x.st !== lastCenter) { lastCenter = x.st; map.centerOn(x.st, myTurn() ? 200 : 0); }
-      if (myTurn() && x.st != null) openPanel(x.st);
+      if (myTurn() && x.st != null) {
+        openPanel(x.st);
+        updHint();
+      }
+      else if (myTurn() && panelSt !== null) closePanel(); // skipped in pick mode: tap a new station
       else if (myTurn()) { /* pick mode: waiting for a tap */ }
       else if (x && x.pid === id && x.phase === 'result' && panelSt !== null) {
         const r = x.result || {};
         $('#guess').className = r.ok ? 'good' : 'bad';
         fb(r.ok ? `Correct! That's ${r.name}.` : r.timeout ? "Time's up." : r.msg || 'Not right.', r.ok ? 'ok' : 'bad');
         if (!r.ok && !r.timeout) shake();
+        $('#guess').disabled = true; $('#skip').hidden = true;
         setTimeout(() => { if (panelSt === -1) closePanel(); }, 1800);
         panelSt = -1; // mark result shown
       } else if (panelSt !== -1) { closePanel(); map.select(x && x.phase === 'guess' ? x.st : null); }
@@ -217,7 +244,7 @@ export async function runPlayer(room) {
     const T = $('#ptimer');
     const on = G.phase !== 'lobby' && view === 'game';
     T.hidden = !on;
-    if (on) { const rem = G.phase === 'playing' ? G.gameRemain - el : 0; T.textContent = fmtTime(rem); T.classList.toggle('low', rem < 30000); }
+    if (on) { const rem = G.phase === 'playing' ? G.gameRemain - el : 0; T.textContent = fmtTime(rem); T.classList.toggle('low', rem < 30000); fx = fx || timerFx(T, () => $('#wrap')); fx(rem, G.phase === 'playing'); }
     const b = $('#banner'); if (!b) return;
     const x = tu();
     if (G.phase !== 'playing' || !G.relay) { b.className = 'banner'; return; }
@@ -226,12 +253,12 @@ export async function runPlayer(room) {
     const secs = Math.ceil(Math.max(0, x.remain - el) / 1000);
     if (x.phase === 'guess') {
       if (x.pid === id) { b.className = 'banner show mine'; b.innerHTML = `${x.st == null ? 'Your turn! Tap a station' : 'Your turn! Name this station'}<span class="cd">${secs}s</span>`; }
-      else { b.className = 'banner show'; b.innerHTML = `<span class="dot" style="background:${TEAM_COLORS[x.team]}"></span> ${teamName(x.team)} · ${esc(p?.name || '?')} ${x.st == null ? 'is picking' : 'is guessing'}<span class="cd">${secs}s</span>`; }
+      else { b.className = 'banner show'; b.innerHTML = `<span class="dot" style="background:${TEAM_COLORS[x.team]}"></span> ${teamName(x.team)} · ${esc(p?.name || '?')} ${x.st == null ? 'is picking' : 'is guessing'}${x.misses ? ` · missed ${x.misses}×` : ''}<span class="cd">${secs}s</span>`; }
     } else {
       const r = x.result || {};
       b.className = 'banner show ' + (r.ok ? 'good' : 'badr');
       const who = x.pid === id ? 'You' : p?.name || '?';
-      b.textContent = r.ok ? `${who} got ${r.name}! +1 ${teamName(x.team)}` : r.timeout ? `Time's up${x.pid === id ? '' : ' for ' + who}` : `${who} missed. No point.`;
+      b.textContent = r.ok ? `${who} got ${r.name}! +1 ${teamName(x.team)}` : r.timeout ? `Time's up${x.pid === id ? '' : ' for ' + who}. No point.` : `${who} missed. No point.`;
     }
   }
 

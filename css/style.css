@@ -116,3 +116,23 @@ form.g{display:flex;gap:8px}
 .prev .zoom button{width:36px;min-height:36px;font-size:18px}
 .applybar{margin-top:14px;position:sticky;bottom:0;background:var(--bg);padding:10px 0 12px;box-shadow:0 -8px 8px -8px rgba(0,0,0,.25)}
 .ok{color:var(--ok);font-weight:600}
+.timer{transition:transform .2s}
+.timer.ms{animation:tms .4s ease-in-out 6 alternate}
+@keyframes tms{to{background:var(--acc);color:#2d2a26;transform:scale(1.15)}}
+.timer.final{background:var(--bad);color:#fff;font-size:32px;animation:tflash .5s ease-in-out infinite alternate}
+@keyframes tflash{from{transform:scale(1);background:var(--bad)}to{transform:scale(1.2);background:#ff6b5e}}
+.toast{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);pointer-events:none;z-index:6;font-weight:800;white-space:nowrap}
+.toast.milestone{font-size:clamp(28px,7vw,56px);color:#fff;background:rgba(45,42,38,.88);padding:10px 28px;border-radius:20px;animation:toast 2.6s ease forwards}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-50%) scale(.7)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}20%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
+.toast.count{font-size:clamp(80px,22vw,180px);color:var(--bad);text-shadow:0 0 6px #fff,0 4px 16px rgba(0,0,0,.35);animation:cnt .95s ease-out forwards}
+@keyframes cnt{0%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}20%{opacity:.95;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.9)}}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:6px 12px;background:#3a3632;scrollbar-width:none}
+.strip .ts{display:inline-flex;align-items:center;gap:6px;color:#fff;font-weight:700;font-size:15px;padding:3px 10px;border-radius:14px;background:#4a4641;white-space:nowrap;flex:none}
+.strip .ts.me{outline:2px solid #fff}
+.strip .ts b{font-size:18px;font-variant-numeric:tabular-nums}
+.strip .ts.up{animation:up .8s}
+@keyframes up{30%{transform:scale(1.15);background:var(--ok)}}
+.hintrow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.hintrow button{background:var(--bg2);color:var(--ink);border:1px solid var(--line)}
+.hintrow .lock{font-size:14px;color:var(--mute)}
+.pat{font-family:ui-monospace,Menlo,monospace;letter-spacing:.15em;color:var(--ink)}
