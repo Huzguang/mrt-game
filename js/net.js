@@ -14,7 +14,9 @@ export async function connect(room, id, onMsg, onPresence, onStatus = () => {}) 
 
 async function supa(room, id, onMsg, onPresence, onStatus) {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-  const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
+  // Accept a pasted URL with a path such as /rest/v1/: the client needs the bare project URL.
+  const url = new URL(SUPABASE_URL.trim()).origin;
+  const sb = createClient(url, SUPABASE_KEY.trim(), { realtime: { params: { eventsPerSecond: 20 } } });
   const ch = sb.channel('mrt-' + room, { config: { broadcast: { self: false }, presence: { key: id } } });
   ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload));
   ch.on('presence', { event: 'sync' }, () => onPresence(new Set(Object.keys(ch.presenceState()))));
