@@ -1,7 +1,7 @@
 // Player screen: join, wait in the lobby, then play on the map.
-import { loadStations, judge, TEAM_COLORS, teamName, fmtTime, esc } from './data.js';
-import { connect, online } from './net.js';
-import { createMap } from './map.js';
+import { loadStations, judge, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612170955';
+import { connect, online } from './net.js?v=202612170955';
+import { createMap } from './map.js?v=202612170955';
 
 const $ = s => document.querySelector(s);
 

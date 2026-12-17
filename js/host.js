@@ -1,8 +1,8 @@
 // Host (game admin) screen. The host's browser is the referee: it holds the
 // game state, checks guesses, runs the clocks and broadcasts state to players.
-import { loadStations, inPlay, judge, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js';
-import { connect } from './net.js';
-import { createMap } from './map.js';
+import { loadStations, inPlay, judge, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612170955';
+import { connect } from './net.js?v=202612170955';
+import { createMap } from './map.js?v=202612170955';
 
 const $ = s => document.querySelector(s);
 const RESULT_MS = 2600;
@@ -230,6 +230,7 @@ export async function runHost(room) {
         <div class="field"><span>Lines in play</span><div class="seg" id="lines">${LINES.map(l => `<label><input type="checkbox" value="${l.code}"><span class="dot" style="background:${l.color}"></span>${l.name}</label>`).join('')}</div>
           <span class="small muted" id="poolcount"></span></div>
         <div class="prev" id="prev" aria-label="Map preview of the lines in play"></div>
+        <div class="row applybar"><button class="pri" id="apply">Apply settings</button><button class="ghost" id="discard">Undo changes</button><span class="small" id="applymsg" role="status"></span></div>
       </section>
       <section class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1" id="pcount"></h2>
           <button class="ghost" id="shuffle">Shuffle teams</button><button class="pri" id="start">Start game</button></div>
@@ -239,24 +240,38 @@ export async function runHost(room) {
       </section></div>`;
     const qr = qrcode(0, 'M'); qr.addData(joinUrl); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
     $('#copy').onclick = () => navigator.clipboard?.writeText(joinUrl).then(() => { $('#copy').textContent = 'Copied'; setTimeout(() => ($('#copy').textContent = 'Copy link'), 1500); });
-    const st = S.settings, f = $('#settings');
+    draft = structuredClone(S.settings);
+    const f = $('#settings');
+    const fillForm = () => {
+    const st = draft;
     f.querySelectorAll('input[name=mode]').forEach(i => (i.checked = i.value === st.mode));
     f.querySelectorAll('input[name=fill]').forEach(i => (i.checked = i.value === st.fill));
     f.querySelectorAll('input[name=pick]').forEach(i => (i.checked = i.value === st.pick));
     ['teams', 'min', 'max', 'minutes', 'turnSec'].forEach(k => ($('#' + k).value = st[k]));
     f.querySelectorAll('#lines input').forEach(i => (i.checked = st.lines.includes(i.value)));
-    f.addEventListener('change', () => {
+    };
+    fillForm();
+    const onEdit = () => {
+      const st = draft;
       const num = (k, lo, hi) => Math.max(lo, Math.min(hi, parseInt($('#' + k).value, 10) || lo));
-      const oldTeams = st.teams;
       st.mode = f.querySelector('input[name=mode]:checked').value;
       st.fill = f.querySelector('input[name=fill]:checked').value;
       st.pick = f.querySelector('input[name=pick]:checked').value;
       st.teams = num('teams', 1, 8); st.min = num('min', 1, 50); st.max = Math.max(st.min, num('max', 1, 50));
       st.minutes = num('minutes', 1, 120); st.turnSec = num('turnSec', 5, 120);
       st.lines = [...f.querySelectorAll('#lines input:checked')].map(i => i.value);
-      if (st.teams !== oldTeams && teamsAssigned()) shuffleTeams();
+      flash = '';
+      renderLobby();
+    };
+    f.addEventListener('change', onEdit); f.addEventListener('input', onEdit);
+    $('#apply').onclick = () => {
+      const oldTeams = S.settings.teams;
+      S.settings = structuredClone(draft);
+      if (S.settings.teams !== oldTeams && teamsAssigned()) shuffleTeams();
+      flash = 'Settings applied. Players can see them now.';
       change();
-    });
+    };
+    $('#discard').onclick = () => { draft = structuredClone(S.settings); fillForm(); flash = ''; renderLobby(); };
     $('#shuffle').onclick = () => { shuffleTeams(); $('#lerr').textContent = ''; change(); };
     $('#start').onclick = startGame;
     prevMap = null;
@@ -269,9 +284,14 @@ export async function runHost(room) {
       change();
     });
   }
-  let prevMap = null;
+  let prevMap = null, draft = null, flash = '';
   function renderLobby() {
-    const st = S.settings;
+    const st = draft || S.settings;
+    const pending = JSON.stringify(draft) !== JSON.stringify(S.settings);
+    $('#apply').disabled = !pending || !st.lines.length; $('#discard').disabled = !pending;
+    const am = $('#applymsg');
+    am.textContent = pending ? (st.lines.length ? 'You have changes that are not applied yet.' : 'Pick at least one line.') : flash;
+    am.className = 'small ' + (pending ? 'err' : 'ok');
     if (prevMap) { prevMap.paint({ playable: new Set(inPlay(data.ST, st.lines)) }); prevMap.dimLines(st.lines.length === LINES.length ? null : st.lines); }
     document.querySelectorAll('.relay-only').forEach(e => (e.style.display = st.mode === 'relay' ? '' : 'none'));
     $('#modehelp').textContent = st.mode === 'relay'
@@ -286,16 +306,16 @@ export async function runHost(room) {
       <button class="danger" data-id="${esc(p.id)}" data-act="kick" aria-label="Remove ${esc(p.name)}">✕</button></div>`;
     let html = '';
     if (teamsAssigned()) {
-      html = '<div class="teams">' + Array.from({ length: st.teams }, (_, t) => {
+      html = '<div class="teams">' + Array.from({ length: S.settings.teams }, (_, t) => {
         const ms = members(t);
         return `<div class="team" style="border-color:${TEAM_COLORS[t]}"><h3><span class="dot" style="background:${TEAM_COLORS[t]}"></span>${teamName(t)} <span class="muted small">(${ms.length})</span></h3>${ms.map(row).join('') || '<p class="small muted">Empty</p>'}</div>`;
       }).join('') + '</div>';
-      const un = S.players.filter(p => p.team < 0 || p.team >= st.teams);
+      const un = S.players.filter(p => p.team < 0 || p.team >= S.settings.teams);
       if (un.length) html += `<h3 style="margin-top:12px">Not in a team</h3>${un.map(row).join('')}`;
     } else html = S.players.map(row).join('') || '<p class="muted">Nobody has joined yet.</p>';
     $('#teamsbox').innerHTML = html;
-    $('#lerr').textContent = (n && pl.error) || (!st.lines.length ? 'Pick at least one line.' : '');
-    $('#start').disabled = !n || !!pl.error || !st.lines.length;
+    $('#lerr').textContent = (n && pl.error) || (pending ? 'Apply or undo your settings changes before starting.' : '');
+    $('#start').disabled = !n || !!pl.error || pending;
     $('#shuffle').disabled = !n || !!pl.error;
   }
 
