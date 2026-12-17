@@ -65,8 +65,39 @@ export async function createMap(wrap, data, { onSelect = () => {} } = {}) {
   const [zi, zo, zf] = z.children; zi.onclick = () => zoomAt(.7, ...mid()); zo.onclick = () => zoomAt(1 / .7, ...mid()); zf.onclick = fit;
   wrap.appendChild(z);
 
+  /* line dimming: index map shapes by line colour once */
+  const RGB = { '225,37,27': 'NS', '0,149,59': 'EW', '158,40,181': 'NE', '255,158,24': 'CC', '0,85,184': 'DT', '157,89,24': 'TE', '113,132,114': 'LRT' };
+  let lineEls = null;
+  function indexLines() {
+    lineEls = [];
+    const shapes = [...svg.querySelectorAll('path,rect,polygon,polyline,line,circle,ellipse')].filter(e => !e.closest('defs') && !ov.contains(e) && !marks.contains(e) && !e.classList.contains('nm'));
+    const pills = [], light = [];
+    for (const e of shapes) {
+      const cs = getComputedStyle(e);
+      const key = c => (c.match(/\d+/g) || []).slice(0, 3).join(',');
+      const code = RGB[key(cs.fill)] || RGB[key(cs.stroke)];
+      if (code) {
+        lineEls.push([e, code]);
+        const b = e.getBBox(); if (b.width < 14 && b.height < 6) pills.push([b, code]);
+      } else if (key(cs.fill) === '255,255,255') light.push(e);
+    }
+    // White code text and dots that sit on a coloured station pill follow that pill.
+    for (const e of light) {
+      const b = e.getBBox(); if (b.width > 14 || b.height > 6) continue;
+      const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      const hit = pills.find(([p]) => cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height && b.width <= p.width + .01);
+      if (hit) lineEls.push([e, hit[1]]);
+    }
+  }
+
   let sel = null;
   const api = {
+    // Fade the lines that are not in play; null shows every line normally.
+    dimLines(codes) {
+      if (!lineEls) indexLines();
+      const on = codes ? new Set(codes) : null;
+      for (const [e, c] of lineEls) e.classList.toggle('dim', !!on && !on.has(c));
+    },
     svg, fit, centerOn, selectable: true,
     // solved: Map<stationIndex, color|null>; playable: Set|null (null = all)
     paint({ solved = new Map(), playable = null, reveal = false } = {}) {

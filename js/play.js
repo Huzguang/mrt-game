@@ -168,6 +168,7 @@ export async function runPlayer(room) {
       if (ended && revealAll) G.ffa.forEach((list, tm) => list.forEach(([st]) => { if (!solved.has(st)) solved.set(st, TEAM_COLORS[tm]); }));
     }
     map.paint({ solved, playable, reveal: ended && revealAll });
+    map.dimLines(G.settings.lines.length === 7 ? null : G.settings.lines);
     const x = tu();
     if (G.relay) {
       map.selectable = myTurn() && G.settings.pick === 'player';

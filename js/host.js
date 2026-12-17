@@ -229,6 +229,7 @@ export async function runHost(room) {
           <label><input type="radio" name="pick" value="player"> Player picks</label></div></div>
         <div class="field"><span>Lines in play</span><div class="seg" id="lines">${LINES.map(l => `<label><input type="checkbox" value="${l.code}"><span class="dot" style="background:${l.color}"></span>${l.name}</label>`).join('')}</div>
           <span class="small muted" id="poolcount"></span></div>
+        <div class="prev" id="prev" aria-label="Map preview of the lines in play"></div>
       </section>
       <section class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1" id="pcount"></h2>
           <button class="ghost" id="shuffle">Shuffle teams</button><button class="pri" id="start">Start game</button></div>
@@ -258,6 +259,8 @@ export async function runHost(room) {
     });
     $('#shuffle').onclick = () => { shuffleTeams(); $('#lerr').textContent = ''; change(); };
     $('#start').onclick = startGame;
+    prevMap = null;
+    createMap($('#prev'), data).then(m => { prevMap = m; m.selectable = false; renderLobby(); });
     $('#teamsbox').addEventListener('click', e => {
       const b = e.target.closest('button[data-id]'); if (!b) return;
       const p = P(b.dataset.id); if (!p) return;
@@ -266,8 +269,10 @@ export async function runHost(room) {
       change();
     });
   }
+  let prevMap = null;
   function renderLobby() {
     const st = S.settings;
+    if (prevMap) { prevMap.paint({ playable: new Set(inPlay(data.ST, st.lines)) }); prevMap.dimLines(st.lines.length === LINES.length ? null : st.lines); }
     document.querySelectorAll('.relay-only').forEach(e => (e.style.display = st.mode === 'relay' ? '' : 'none'));
     $('#modehelp').textContent = st.mode === 'relay'
       ? 'Teams take turns. One player guesses one station within the turn time; nobody else can guess. Correct stations are shown to everyone.'
@@ -321,6 +326,7 @@ export async function runHost(room) {
     if (S.relay) S.relay.solved.forEach(([st, t]) => solved.set(st, TEAM_COLORS[t]));
     if (S.ffa && ended) S.ffa.solved.forEach((m, t) => Object.keys(m).forEach(st => { if (!solved.has(+st)) solved.set(+st, TEAM_COLORS[t]); }));
     map.paint({ solved, playable, reveal: revealAll });
+    map.dimLines(S.settings.lines.length === LINES.length ? null : S.settings.lines);
     const tu = S.relay?.turn;
     map.select(tu && tu.phase === 'guess' ? tu.st : null);
     if (tu && tu.st != null && tu.st !== lastSt) { lastSt = tu.st; map.centerOn(tu.st); }

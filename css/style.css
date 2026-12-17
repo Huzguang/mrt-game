@@ -56,13 +56,14 @@ input,select{font:inherit;min-height:44px;border-radius:10px;border:2px solid va
 #wrap{position:relative;flex:1;overflow:hidden;touch-action:none;cursor:grab;background:var(--sea)}
 #wrap.drag{cursor:grabbing}
 #map{width:100%;height:100%;display:block;background:var(--sea);user-select:none;-webkit-user-select:none}
+#map .dim{opacity:.18}
 #map .nm{visibility:hidden}
 #map .nm.on{visibility:visible}
 .ph{fill:#eef2f3;stroke:#8ba3ab;stroke-width:.18;stroke-dasharray:.6 .4;cursor:pointer}
 .ph:hover{fill:#fff6d6;stroke:#2d2a26}
 .ph.sel{fill:#ffe48a;stroke:#2d2a26;stroke-dasharray:none;stroke-width:.3}
 .ph.done{display:none}
-.ph.off{fill:#d5dadc;stroke:none;cursor:default;opacity:.5}
+.ph.off{fill:#d5dadc;stroke:none;cursor:default;opacity:.35}
 .hs{fill:transparent;stroke:transparent;stroke-width:.35;cursor:pointer}
 .hs:hover{stroke:#2d2a26;stroke-dasharray:.5 .35}
 .hs.sel{stroke:#2d2a26;stroke-width:.5;stroke-dasharray:none;fill:rgba(255,208,64,.35)}
@@ -110,3 +111,6 @@ form.g{display:flex;gap:8px}
 .sheet.show{display:block}
 @media(max-width:700px){.side{display:none}.banner{font-size:16px;top:8px}header{padding:8px 12px}.timer{font-size:20px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.prev{position:relative;height:300px;overflow:hidden;border-radius:12px;background:var(--sea);touch-action:none;cursor:grab;margin-top:10px}
+.prev .zoom{right:8px;top:8px}
+.prev .zoom button{width:36px;min-height:36px;font-size:18px}
