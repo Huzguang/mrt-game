@@ -15,7 +15,7 @@ export async function runHost(room) {
   try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
   if (!S || S.room !== room) S = { room, phase: 'lobby', settings: { ...DEFAULTS }, players: [], banned: [], game: null, relay: null, ffa: null };
   let present = new Set();
-  let dirty = true, lastSend = 0, map = null, lastView = '';
+  let dirty = true, lastSend = 0, map = null, lastView = '', ready = false;
   const hostId = 'host-' + room;
   const joinUrl = new URL('?room=' + room + (new URLSearchParams(location.search).has('demo') ? '&demo' : ''), location.href.split('?')[0]).href;
 
@@ -189,6 +189,7 @@ export async function runHost(room) {
   function alertMsg(t) { const e = $('#lerr'); if (e) { e.textContent = t; e.scrollIntoView({ block: 'nearest' }); } }
 
   function render() {
+    if (!ready) return;
     const view = S.phase === 'lobby' ? 'lobby' : 'game';
     $('#hmode').textContent = S.settings.mode === 'relay' ? 'Relay' : 'Free-for-all';
     if (view !== lastView) { lastView = view; view === 'lobby' ? buildLobby() : buildGame(); }
@@ -361,5 +362,6 @@ export async function runHost(room) {
     }
   }
 
+  ready = true;
   render();
 }
