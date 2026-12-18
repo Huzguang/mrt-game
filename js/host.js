@@ -1,10 +1,10 @@
 // Host (game admin) screen. The host's browser is the referee: it holds the
 // game state, checks guesses, runs the clocks and broadcasts state to players.
-import { loadStations, inPlay, judge, HINT_AFTER, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180650';
-import { connect } from './net.js?v=202612180650';
-import { timerFx } from './timerfx.js?v=202612180650';
-import { hopOn, revealScores } from './anim.js?v=202612180650';
-import { createMap } from './map.js?v=202612180650';
+import { loadStations, inPlay, judge, HINT_AFTER, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180850';
+import { connect } from './net.js?v=202612180850';
+import { timerFx } from './timerfx.js?v=202612180850';
+import { hopOn, revealScores } from './anim.js?v=202612180850';
+import { createMap } from './map.js?v=202612180850';
 
 const $ = s => document.querySelector(s);
 const RESULT_MS = 2600;

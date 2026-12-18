@@ -1,6 +1,7 @@
 // Train-themed transitions and the end-of-game score reveal.
 // The train is a generic metro train drawn here; no operator branding.
-import { esc } from './data.js?v=202612180650';
+import { esc } from './data.js?v=202612180850';
+import { doorChime, muted, setMuted, stopSound } from './sound.js?v=202612180850';
 
 const car = (x, front) => `
   <g transform="translate(${x} 0)">
@@ -47,6 +48,12 @@ export function boarding(name, room) {
 export function hopOn(getRemain) {
   const el = scene('hop', `<h2 class="sc-title">Ready to hop on?</h2><div class="sc-count" aria-live="assertive"></div><p class="sc-sub">Doors closing…</p>`);
   el.classList.add('open');
+  const mb = document.createElement('button');
+  mb.className = 'sc-mute'; mb.type = 'button';
+  const lab = () => { const m = muted(); mb.textContent = m ? '🔇' : '🔊'; mb.setAttribute('aria-label', m ? 'Turn sound on' : 'Mute sound'); };
+  mb.onclick = () => { const m = !muted(); setMuted(m); lab(); if (!m) doorChime(getRemain()); };
+  lab(); el.appendChild(mb);
+  doorChime(getRemain());
   const n = el.querySelector('.sc-count');
   let last = null, done = false;
   const tick = () => {
@@ -63,7 +70,7 @@ export function hopOn(getRemain) {
     if (!done && s <= 2) el.classList.remove('open');
   };
   const iv = setInterval(tick, 100); tick();
-  return { close() { clearInterval(iv); el.remove(); } };
+  return { close() { clearInterval(iv); stopSound(); el.remove(); } };
 }
 
 // Score reveal: bars grow together at the same pace, so lower scores stop

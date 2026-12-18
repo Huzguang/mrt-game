@@ -195,3 +195,5 @@ form.g{display:flex;gap:8px}
 .overlay.peek .rv-bars,.overlay.peek .rv-win p:not(.winner){display:none}
 .revealing .strip,.revealing .side,.revealing #hinfo,.revealing .sheet{visibility:hidden}
 .overlay .card{position:relative;z-index:8}
+.sc-mute{position:absolute;top:14px;right:14px;z-index:2;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:20px;line-height:1;padding:0;cursor:pointer}
+.sc-mute:hover{background:rgba(255,255,255,.22)}

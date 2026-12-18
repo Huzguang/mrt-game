@@ -1,9 +1,9 @@
 // Player screen: join, wait in the lobby, then play on the map.
-import { loadStations, judge, HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180650';
-import { connect, online } from './net.js?v=202612180650';
-import { timerFx } from './timerfx.js?v=202612180650';
-import { boarding, hopOn, revealScores } from './anim.js?v=202612180650';
-import { createMap } from './map.js?v=202612180650';
+import { loadStations, judge, HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180850';
+import { connect, online } from './net.js?v=202612180850';
+import { timerFx } from './timerfx.js?v=202612180850';
+import { boarding, hopOn, revealScores } from './anim.js?v=202612180850';
+import { createMap } from './map.js?v=202612180850';
 
 const $ = s => document.querySelector(s);
 

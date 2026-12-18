@@ -34,7 +34,7 @@ const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCo
 let cache = null;
 export async function loadStations() {
   if (cache) return cache;
-  const raw = await (await fetch('assets/stations.json?v=202612180650')).json();
+  const raw = await (await fetch('assets/stations.json?v=202612180850')).json();
   const ST = raw.map((r, i) => {
     const lines = r.c.map(c => BY_RGB[c.replace(/rgb\(|\)| /g, '')]).filter(Boolean);
     const name = dec(r.n);
