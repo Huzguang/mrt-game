@@ -1,12 +1,14 @@
 // Host (game admin) screen. The host's browser is the referee: it holds the
 // game state, checks guesses, runs the clocks and broadcasts state to players.
-import { loadStations, inPlay, judge, HINT_AFTER, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612171135';
-import { connect } from './net.js?v=202612171135';
-import { timerFx } from './timerfx.js?v=202612171135';
-import { createMap } from './map.js?v=202612171135';
+import { loadStations, inPlay, judge, HINT_AFTER, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180650';
+import { connect } from './net.js?v=202612180650';
+import { timerFx } from './timerfx.js?v=202612180650';
+import { hopOn, revealScores } from './anim.js?v=202612180650';
+import { createMap } from './map.js?v=202612180650';
 
 const $ = s => document.querySelector(s);
 const RESULT_MS = 2600;
+const COUNTDOWN_MS = 5000;
 const DEFAULTS = { mode: 'ffa', teams: 2, min: 1, max: 6, fill: 'balanced', minutes: 5, turnSec: 10, pick: 'random', lines: LINES.map(l => l.code) };
 
 export async function runHost(room) {
@@ -80,6 +82,7 @@ export async function runHost(room) {
       return change();
     }
     if (m.t === 'hello') { dirty = true; return; }
+    if (m.t === 'leave') { if (p) { S.players = S.players.filter(x => x !== p); change(); } return; }
     if (!p || S.phase !== 'playing') return;
     if (S.settings.mode === 'relay') relayMsg(p, m); else ffaMsg(p, m);
   }
@@ -136,11 +139,18 @@ export async function runHost(room) {
     if (!pool.length) return alertMsg('Pick at least one line.');
     S.players.forEach(p => (p.score = 0));
     const now = Date.now();
-    S.game = { startedAt: now, endsAt: now + S.settings.minutes * 60000, pool };
+    S.game = { startedAt: now, startAt: now + COUNTDOWN_MS, endsAt: null, pool };
     S.relay = S.ffa = null;
+    S.phase = 'starting'; lastView = ''; change();
+  }
+  // After the "Ready to hop on?" countdown.
+  function beginPlay() {
+    const now = Date.now();
+    S.game.endsAt = now + S.settings.minutes * 60000;
+    S.phase = 'playing';
     if (S.settings.mode === 'relay') { S.relay = { order: -1, ptr: Array(teamCount()).fill(0), turn: null, solved: [], misses: {}, carry: null }; nextTurn(); }
     else S.ffa = { solved: Array.from({ length: teamCount() }, () => ({})) };
-    S.phase = 'playing'; lastView = ''; change();
+    change();
   }
   function nextTurn() {
     const R = S.relay, T = teamCount();
@@ -160,11 +170,12 @@ export async function runHost(room) {
     }
     R.turn = null; change(); // nobody online: wait
   }
-  function endGame() { S.phase = 'ended'; S.game.endedAt = Date.now(); if (S.relay) S.relay.turn = null; lastView = ''; change(); }
-  function toLobby() { S.phase = 'lobby'; S.game = S.relay = S.ffa = null; S.players.forEach(p => (p.score = 0)); lastView = ''; change(); }
+  function endGame() { if (!S.game.endsAt) S.game.endsAt = Date.now(); S.phase = 'ended'; S.game.endedAt = Date.now(); if (S.relay) S.relay.turn = null; lastView = ''; change(); }
+  function toLobby() { revealAll = false; S.phase = 'lobby'; S.game = S.relay = S.ffa = null; S.players.forEach(p => (p.score = 0)); lastView = ''; change(); }
 
   setInterval(() => {
     const now = Date.now();
+    if (S.phase === 'starting' && now >= S.game.startAt) beginPlay();
     if (S.phase === 'playing') {
       if (now >= S.game.endsAt) endGame();
       else if (S.relay) {
@@ -185,8 +196,9 @@ export async function runHost(room) {
     return {
       t: 'state', room, phase: S.phase, settings: S.settings, banned: S.banned,
       players: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, score: p.score, on: isOn(p) })),
-      scores: scores(), pool: S.game?.pool || null,
-      gameRemain: S.game ? Math.max(0, S.game.endsAt - (S.game.endedAt || now)) : 0,
+      scores: scores(), pool: S.game?.pool || null, gameId: S.game?.startedAt || null,
+      startRemain: S.phase === 'starting' ? Math.max(0, S.game.startAt - now) : 0,
+      gameRemain: !S.game ? 0 : S.phase === 'starting' ? S.settings.minutes * 60000 : Math.max(0, S.game.endsAt - (S.game.endedAt || now)),
       relay: S.relay ? { solved: S.relay.solved, turn: tu ? { team: tu.team, pid: tu.pid, st: tu.st, phase: tu.phase, remain: Math.max(0, tu.endsAt - now), result: tu.result, misses: missesOf(tu.st) } : null } : null,
       // Each team's finds. Players only draw their own team's (see play.js).
       ffa: S.ffa ? S.ffa.solved.map(m => Object.entries(m).map(([st, pid]) => [+st, pid])) : null,
@@ -339,13 +351,14 @@ export async function runHost(room) {
   function buildGame() {
     document.body.classList.add('game');
     $('#hbtns').innerHTML = `<button class="danger" id="endnow" style="color:#fff;border-color:#fff">End game</button>`;
-    $('#endnow').onclick = () => { if (S.phase === 'playing') endGame(); else toLobby(); };
+    $('#endnow').onclick = () => { if (S.phase === 'ended') toLobby(); else endGame(); };
+    endShown = null;
     $('#view').innerHTML = `<div class="stage"><div id="wrap" class="nosel"><div class="banner" id="banner"></div><div id="ov"></div></div><aside class="side" id="side"></aside></div>`;
     createMap($('#wrap'), data).then(m => { map = m; map.selectable = false; renderGame(); });
   }
   let lastSt = null;
   function renderGame() {
-    $('#endnow').textContent = S.phase === 'playing' ? 'End game' : 'Back to lobby';
+    $('#endnow').textContent = S.phase === 'ended' ? 'Back to lobby' : 'End game';
     const sc = scores(), T = teamCount(), max = Math.max(1, ...sc);
     const total = S.game?.pool.length || 0;
     $('#side').innerHTML = `<h2>Scores</h2>` + Array.from({ length: T }, (_, t) => `
@@ -366,28 +379,27 @@ export async function runHost(room) {
     const tu = S.relay?.turn;
     map.select(tu && tu.phase === 'guess' ? tu.st : null);
     if (tu && tu.st != null && tu.st !== lastSt) { lastSt = tu.st; map.centerOn(tu.st); }
-    $('#ov').innerHTML = ended ? endCard(sc) : '';
-    if (ended) {
-      $('#again').onclick = toLobby;
-      $('#reveal').onclick = () => { revealAll = !revealAll; renderGame(); };
-    }
+    if (S.phase === 'starting') { if (!hop) hop = hopOn(() => S.game.startAt - Date.now()); } else hop = null;
+    if (ended && endShown !== S.game.startedAt) { endShown = S.game.startedAt; buildEnd(sc); }
+    if (!ended) { endShown = null; $('#ov').innerHTML = ''; }
+    const o = $('#ov .overlay'); if (o) o.classList.toggle('peek', revealAll);
+    const rb = $('#reveal'); if (rb) rb.textContent = revealAll ? 'Hide answers' : 'Show all answers';
+  }
+  let hop = null, endShown = null;
+  function buildEnd(sc) {
+    $('#ov').innerHTML = `<div class="overlay no-map"><div class="card"><div id="rvbox"></div>
+      <div class="end-more" hidden><div class="row" style="margin-top:14px;justify-content:center"><button class="pri" id="again">Back to lobby</button><button class="ghost" id="reveal">Show all answers</button></div></div></div></div>`;
+    $('#again').onclick = toLobby;
+    $('#reveal').onclick = () => { revealAll = !revealAll; renderGame(); };
+    const teams = sc.map((score, t) => ({ name: teamName(t), color: TEAM_COLORS[t], score, members: members(t).map(p => p.name).join(', ') }));
+    revealScores($('#rvbox'), teams, { total: S.game.pool.length, onDone: () => { const m = $('.end-more'); if (m) m.hidden = false; } });
   }
   let revealAll = false, fx = null;
-  function endCard(sc) {
-    const order = sc.map((s, t) => [s, t]).sort((a, b) => b[0] - a[0]);
-    const top = order[0][0], winners = order.filter(o => o[0] === top);
-    const title = winners.length > 1 ? `It's a tie: ${winners.map(w => teamName(w[1])).join(' and ')}` : `${teamName(winners[0][1])} wins!`;
-    return `<div class="overlay no-map" style="${revealAll ? 'background:none;place-items:end start' : ''}"><div class="card" style="${revealAll ? 'max-width:300px' : ''}">
-      <p class="winner">${title}</p>
-      ${order.map(([s, t]) => `<div class="score"><span class="dot" style="background:${TEAM_COLORS[t]};width:16px;height:16px"></span><b style="flex:1">${teamName(t)}</b><span class="n">${s}</span></div>`).join('')}
-      <div class="row" style="margin-top:14px"><button class="pri" id="again">Back to lobby</button><button class="ghost" id="reveal">${revealAll ? 'Hide answers' : 'Show all answers'}</button></div></div></div>`;
-  }
-
   function tick() {
     const t = $('#htimer'); if (!t) return;
     const on = S.phase !== 'lobby' && S.game;
     t.hidden = !on; if (!on) return;
-    const rem = S.phase === 'playing' ? S.game.endsAt - Date.now() : 0;
+    const rem = S.phase === 'playing' ? S.game.endsAt - Date.now() : S.phase === 'starting' ? S.settings.minutes * 60000 : 0;
     t.textContent = fmtTime(rem); t.classList.toggle('low', rem < 30000);
     fx = fx || timerFx(t, () => $('#wrap')); fx(rem, S.phase === 'playing');
     const b = $('#banner'); if (!b) return;

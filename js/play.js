@@ -1,8 +1,9 @@
 // Player screen: join, wait in the lobby, then play on the map.
-import { loadStations, judge, HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612171135';
-import { connect, online } from './net.js?v=202612171135';
-import { timerFx } from './timerfx.js?v=202612171135';
-import { createMap } from './map.js?v=202612171135';
+import { loadStations, judge, HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180650';
+import { connect, online } from './net.js?v=202612180650';
+import { timerFx } from './timerfx.js?v=202612180650';
+import { boarding, hopOn, revealScores } from './anim.js?v=202612180650';
+import { createMap } from './map.js?v=202612180650';
 
 const $ = s => document.querySelector(s);
 
@@ -16,7 +17,7 @@ export async function runPlayer(room) {
   let G = null, at = 0, view = '', map = null, panelSt = null, lastCenter = null, sheet = false, revealAll = false;
   const pending = new Map(); // FFA: station -> {text, sent}
   const tries = new Map(); // FFA: station -> my wrong tries
-  let hintLvl = 0, shownTry = 0, prevScores = null, fx = null;
+  let hintLvl = 0, shownTry = 0, prevScores = null, fx = null, hopFor = null, endShown = null, seen = null, leftMsg = '', leaveSure = 0;
 
   document.body.className = '';
   $('#app').innerHTML = `<header><h1>MRT Team Challenge</h1><span class="sp"></span><span id="hinfo" class="row"></span><span class="timer" id="ptimer" hidden></span></header>
@@ -58,6 +59,7 @@ export async function runPlayer(room) {
     else if (G.phase === 'lobby') v = 'lobby';
     else v = 'game';
     if (v !== view) { view = v; build(v); }
+    if (G && G.phase === 'starting' && name && me() && hopFor !== G.gameId) { hopFor = G.gameId; hopOn(() => G.startRemain - (Date.now() - at)); }
     if (v === 'lobby') renderLobby();
     if (v === 'game') renderGame();
     renderHeader();
@@ -65,13 +67,13 @@ export async function runPlayer(room) {
 
   function build(v) {
     document.body.classList.toggle('game', v === 'game');
-    map = null; panelSt = null; lastCenter = null;
+    map = null; panelSt = null; lastCenter = null; endShown = null;
     const V = $('#view');
     if (v === 'join') {
-      V.innerHTML = `<div class="wait"><form class="card" id="jf"><h2>Join room ${esc(room)}</h2>
+      V.innerHTML = `<div class="wait"><form class="card" id="jf">${leftMsg ? `<p class="muted">${esc(leftMsg)}</p>` : ''}<h2>Join room ${esc(room)}</h2>
         <label class="field"><span>Your name</span><input id="nm" maxlength="20" autocomplete="nickname" required value="${esc(name)}"></label>
         <button class="pri" type="submit">Join game</button></form></div>`;
-      $('#jf').onsubmit = e => { e.preventDefault(); name = $('#nm').value.trim().slice(0, 20); if (!name) return; store.setItem('mrt-name-' + room, name); send({ t: 'join', name }); view = ''; render(); };
+      $('#jf').onsubmit = e => { e.preventDefault(); name = $('#nm').value.trim().slice(0, 20); if (!name) return; store.setItem('mrt-name-' + room, name); send({ t: 'join', name }); boarding(name, room); leftMsg = ''; view = ''; render(); };
       $('#nm').focus();
     } else if (v === 'connecting') {
       V.innerHTML = `<div class="wait"><div class="card"><p>Joining room ${esc(room)}…</p></div></div>`;
@@ -105,16 +107,36 @@ export async function runPlayer(room) {
   }
 
   function renderLobby() {
-    const t = myTeam(), st = G.settings;
+    const t = myTeam(), st = G.settings, nT = st.teams;
     const mode = st.mode === 'relay'
-      ? `<b>Relay.</b> Teams take turns. When it's your turn you get ${st.turnSec} seconds and one guess${st.pick === 'player' ? ' on a station you pick' : ''}. A right answer scores 1 point for your team.`
+      ? `<b>Relay.</b> Teams take turns. On your turn you get ${st.turnSec} seconds and one guess${st.pick === 'player' ? ' on a station you pick' : ''}. A right answer scores 1 point for your team.`
       : `<b>Free-for-all.</b> Everyone guesses at the same time, as many stations as you can. Only your team sees what your team has found.`;
-    const mates = t >= 0 ? G.players.filter(p => p.team === t) : [];
-    $('#lob').innerHTML = `<h2>You're in, ${esc(me().name)}</h2>
-      ${t >= 0 ? `<p class="team" style="border-color:${TEAM_COLORS[t]}"><b><span class="dot" style="background:${TEAM_COLORS[t]}"></span> ${teamName(t)}</b><br>${mates.map(p => esc(p.name)).join(', ')}</p>` : '<p class="muted">Waiting for the host to make teams.</p>'}
-      <p>${mode}</p><p class="muted">Game length: ${st.minutes} minute${st.minutes > 1 ? 's' : ''}. ${G.players.length} player${G.players.length > 1 ? 's' : ''} here. The game starts when the host is ready.</p>
-      <button class="ghost" id="rename">Change name</button>`;
+    const fresh = seen ? G.players.filter(p => !seen.has(p.id)).map(p => p.id) : [];
+    seen = new Set(G.players.map(p => p.id));
+    const row = p => `<div class="pl${p.id === id ? ' me' : ''}${fresh.includes(p.id) ? ' new' : ''}"><span class="off-dot ${p.on ? 'on' : ''}"></span><span class="nm2">${esc(p.name)}${p.id === id ? ' (you)' : ''}</span></div>`;
+    const assigned = G.players.some(p => p.team >= 0);
+    let teams;
+    if (assigned) {
+      teams = '<div class="teams">' + Array.from({ length: nT }, (_, k) => {
+        const ms = G.players.filter(p => p.team === k);
+        return `<div class="team" style="border-color:${TEAM_COLORS[k]}"><h3><span class="dot" style="background:${TEAM_COLORS[k]}"></span>${teamName(k)} <span class="muted small">(${ms.length})</span></h3>${ms.map(row).join('') || '<p class="small muted">Nobody yet</p>'}</div>`;
+      }).join('') + '</div>';
+      const un = G.players.filter(p => p.team < 0 || p.team >= nT);
+      if (un.length) teams += `<h3 style="margin-top:12px">Waiting for a team</h3>${un.map(row).join('')}`;
+    } else teams = `<h3>${G.players.length} player${G.players.length === 1 ? '' : 's'} on board</h3>${G.players.map(row).join('')}<p class="small muted">The host will split everyone into ${nT} team${nT === 1 ? '' : 's'}.</p>`;
+    $('#lob').innerHTML = `<div class="wr-head"><h2>Waiting room</h2><span class="badge">Room ${esc(room)}</span></div>
+      <p class="wr-status"><span class="pulse-dot"></span>Waiting for the host to start the game…</p>
+      <p>You're <b>${esc(me().name)}</b>${t >= 0 ? ` on <b style="color:${TEAM_COLORS[t]}">${teamName(t)}</b>` : ''}.</p>
+      ${teams}
+      <p style="margin-top:14px">${mode}</p><p class="muted small">Game length: ${st.minutes} minute${st.minutes > 1 ? 's' : ''}.</p>
+      <div class="wr-actions"><button class="ghost" id="rename">Change name</button><button class="danger" id="leave">Leave room</button></div>`;
     $('#rename').onclick = () => { name = ''; view = ''; render(); name = store.getItem('mrt-name-' + room) || ''; $('#nm').value = name; };
+    const lb = $('#leave');
+    if (Date.now() < leaveSure) lb.textContent = 'Tap again to leave';
+    lb.onclick = () => {
+      if (Date.now() >= leaveSure) { leaveSure = Date.now() + 3000; lb.textContent = 'Tap again to leave'; setTimeout(() => { const b = $('#leave'); if (b && Date.now() >= leaveSure) b.textContent = 'Leave room'; }, 3050); return; }
+      leaveSure = 0; send({ t: 'leave' }); store.removeItem('mrt-name-' + room); name = ''; seen = null; leftMsg = `You left room ${room}.`; view = ''; render();
+    };
   }
 
   /* ---------- game ---------- */
@@ -217,8 +239,10 @@ export async function runPlayer(room) {
       if (panelSt !== null && panelSt >= 0 && solved.has(panelSt) && !pending.has(panelSt)) closePanel();
     }
     if (ended && panelSt !== null) closePanel();
-    $('#ov').innerHTML = ended ? endCard() : '';
-    if (ended) $('#rv').onclick = () => { revealAll = !revealAll; renderGame(); };
+    if (ended && endShown !== G.gameId) { endShown = G.gameId; buildEnd(); }
+    if (!ended) { endShown = null; $('#ov').innerHTML = ''; }
+    const o = $('#ov .overlay'); if (o) o.classList.toggle('peek', revealAll);
+    const rb = $('#rv'); if (rb) rb.textContent = revealAll ? 'Hide answers' : 'Show all answers';
   }
 
   function scoreRows() {
@@ -226,16 +250,19 @@ export async function runPlayer(room) {
     return sc.map((s, tm) => `<div class="score"><span class="dot" style="background:${TEAM_COLORS[tm]};width:16px;height:16px"></span>
       <div style="flex:1"><b>${teamName(tm)}${tm === myTeam() ? ' (you)' : ''}</b><br><span class="muted small">${G.players.filter(p => p.team === tm).map(p => esc(p.name) + ' ' + p.score).join(', ')}</span></div><span class="n">${s}</span></div>`).join('');
   }
-  function endCard() {
-    const sc = G.scores || [];
-    const top = Math.max(...sc), win = sc.map((s, tm) => [s, tm]).filter(o => o[0] === top);
-    const t = myTeam(), iWon = win.some(w => w[1] === t);
-    const title = win.length > 1 ? `Tie: ${win.map(w => teamName(w[1])).join(' and ')}` : `${teamName(win[0][1])} wins!`;
-    return `<div class="overlay no-map" style="${revealAll ? 'background:none;place-items:end start' : ''}"><div class="card" style="${revealAll ? 'max-width:300px' : ''}">
-      <p class="winner">${title}</p><p>${t >= 0 ? (iWon ? 'Your team won. Nice work!' : `Your team scored ${sc[t] ?? 0}.`) : ''}</p>
-      ${revealAll ? '' : scoreRows()}
-      <div class="row" style="margin-top:14px"><button class="ghost" id="rv">${revealAll ? 'Hide answers' : 'Show all answers'}</button></div>
-      <p class="small muted">The host can start another round from their screen.</p></div></div>`;
+  function buildEnd() {
+    const sc = G.scores || [], t = myTeam();
+    $('#ov').innerHTML = `<div class="overlay no-map"><div class="card"><div id="rvbox"></div>
+      <div class="end-more" hidden><p id="mine" style="text-align:center"></p>${scoreRows()}
+      <div class="row" style="margin-top:14px;justify-content:center"><button class="ghost" id="rv">Show all answers</button></div>
+      <p class="small muted" style="text-align:center">The host can start another round from their screen.</p></div></div></div>`;
+    $('#rv').onclick = () => { revealAll = !revealAll; renderGame(); };
+    const teams = sc.map((score, k) => ({ name: teamName(k), me: k === t, color: TEAM_COLORS[k], score, members: G.players.filter(p => p.team === k).map(p => p.name).join(', ') }));
+    const top = Math.max(...sc);
+    revealScores($('#rvbox'), teams, { total: G.pool?.length || 0, onDone: () => {
+      const m = $('.end-more'); if (!m) return; m.hidden = false;
+      if (t >= 0) $('#mine').textContent = sc[t] === top ? 'Your team won. Nice work!' : `Your team named ${sc[t]} station${sc[t] === 1 ? '' : 's'}.`;
+    } });
   }
 
   function tick() {
@@ -244,7 +271,7 @@ export async function runPlayer(room) {
     const T = $('#ptimer');
     const on = G.phase !== 'lobby' && view === 'game';
     T.hidden = !on;
-    if (on) { const rem = G.phase === 'playing' ? G.gameRemain - el : 0; T.textContent = fmtTime(rem); T.classList.toggle('low', rem < 30000); fx = fx || timerFx(T, () => $('#wrap')); fx(rem, G.phase === 'playing'); }
+    if (on) { const rem = G.phase === 'playing' ? G.gameRemain - el : G.phase === 'starting' ? G.gameRemain : 0; T.textContent = fmtTime(rem); T.classList.toggle('low', rem < 30000); fx = fx || timerFx(T, () => $('#wrap')); fx(rem, G.phase === 'playing'); }
     const b = $('#banner'); if (!b) return;
     const x = tu();
     if (G.phase !== 'playing' || !G.relay) { b.className = 'banner'; return; }

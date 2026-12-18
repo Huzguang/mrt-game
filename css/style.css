@@ -136,3 +136,62 @@ form.g{display:flex;gap:8px}
 .hintrow button{background:var(--bg2);color:var(--ink);border:1px solid var(--line)}
 .hintrow .lock{font-size:14px;color:var(--mute)}
 .pat{font-family:ui-monospace,Menlo,monospace;letter-spacing:.15em;color:var(--ink)}
+/* train scenes */
+.scene{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(#2d2a26,#3d3833 60%,#4a4641);color:#fff;overflow:hidden;transition:opacity .45s}
+.scene.out{opacity:0}
+.sc-top{padding:12vh 24px 0;text-align:center}
+.sc-kicker{margin:0 0 6px;letter-spacing:.12em;text-transform:uppercase;color:#cfc9c2;font-weight:700;font-size:14px}
+.sc-title{font-size:clamp(30px,7vw,54px);line-height:1.05;margin:0 0 10px;font-weight:800}
+.sc-sub{font-size:18px;color:#e9e5e0;margin:0}
+.dots i{font-style:normal;animation:dot 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes dot{0%,60%,100%{opacity:.2}30%{opacity:1}}
+.sc-rail{position:relative;height:clamp(150px,30vh,240px)}
+.sky{position:absolute;left:0;right:0;bottom:22px;width:100%;height:70%;color:#5a544e}
+.track{position:absolute;left:0;right:0;bottom:12px;height:10px;background:repeating-linear-gradient(90deg,#8d989f 0 4px,transparent 4px 26px),linear-gradient(#b9c0c5,#b9c0c5) 0 0/100% 3px no-repeat}
+.scene .train{position:absolute;bottom:16px;left:50%;width:min(92vw,620px);transform:translateX(-50%)}
+.boarding .train{animation:trainIn 1.7s cubic-bezier(.15,.75,.25,1) both}
+@keyframes trainIn{from{transform:translateX(calc(60vw + 10%))}to{transform:translateX(-50%)}}
+.scene .door .dl,.scene .door .dr{transition:transform .5s ease,fill .3s}
+.scene.open .door .dl{transform:translateX(-3px);fill:#ffe48a}
+.scene.open .door .dr{transform:translateX(3px);fill:#ffe48a}
+.hop .train{animation:idle .6s ease-in-out infinite alternate}
+@keyframes idle{to{transform:translate(-50%,-1.5px)}}
+.hop.depart .train{animation:trainOut .9s cubic-bezier(.6,0,.9,.4) forwards}
+@keyframes trainOut{from{transform:translateX(-50%)}to{transform:translateX(-160vw)}}
+.sc-count{font-size:clamp(110px,30vw,220px);font-weight:800;line-height:1;margin:8px 0;color:var(--acc);font-variant-numeric:tabular-nums}
+.sc-count.pop{animation:numpop .9s ease-out}
+@keyframes numpop{0%{transform:scale(1.45)}25%{transform:scale(1)}100%{transform:scale(.94)}}
+.sc-count.go{color:#5fd37f}
+@keyframes pop{0%{transform:scale(1.5);opacity:0}25%{transform:scale(1);opacity:1}100%{transform:scale(.92);opacity:.85}}
+/* waiting room */
+.wr-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.wr-head h2{margin:0;flex:1}
+.wr-status{display:flex;align-items:center;gap:8px;color:var(--mute);margin:0 0 14px}
+.wr-status .pulse-dot{width:10px;height:10px;border-radius:50%;background:var(--ok);animation:pd 1.4s infinite}
+@keyframes pd{50%{opacity:.25}}
+.team .pl.me .nm2{font-weight:800}
+.team .pl.new{animation:newp .9s}
+@keyframes newp{0%{background:#ffe48a}100%{background:transparent}}
+.wr-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+/* score reveal */
+.rv-title{font-size:22px;font-weight:800;margin:0 0 12px}
+.rv-row{display:grid;grid-template-columns:minmax(80px,auto) 1fr 48px;gap:10px;align-items:center;padding:6px 8px;border-radius:10px;transition:background .3s}
+.rv-name{display:flex;align-items:center;gap:6px;font-weight:700}
+.rv-track{height:22px;background:var(--line);border-radius:11px;overflow:hidden}
+.rv-bar{height:100%;width:0;border-radius:11px}
+.rv-n{font-size:26px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.rv-row.stop .rv-n{animation:bump .35s}
+@keyframes bump{50%{transform:scale(1.3)}}
+.rv-row.win{background:light-dark(#fff6d6,#3a3320)}
+.rv-win{text-align:center;margin-top:12px;animation:numpop .8s ease-out}
+.rv-crown{font-size:44px;margin:0;line-height:1}
+.confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:7}
+.confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{top:105%;transform:rotate(720deg) translateX(40px)}}
+.end-more[hidden]{display:none}
+.overlay.peek{background:none;place-items:end start;pointer-events:none}
+.overlay.peek .card{max-width:300px;pointer-events:auto}
+.overlay.peek .rv-bars,.overlay.peek .rv-win p:not(.winner){display:none}
+.revealing .strip,.revealing .side,.revealing #hinfo,.revealing .sheet{visibility:hidden}
+.overlay .card{position:relative;z-index:8}
