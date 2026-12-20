@@ -3,7 +3,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 
 export async function createMap(wrap, data, { onSelect = () => {} } = {}) {
-  const txt = await (await fetch('assets/map.svg?v=202612180850')).text();
+  const txt = await (await fetch('assets/map.svg?v=202612200509')).text();
   wrap.insertAdjacentHTML('afterbegin', txt);
   const svg = wrap.querySelector('#map');
   const { ST } = data;

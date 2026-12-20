@@ -34,7 +34,7 @@ const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCo
 let cache = null;
 export async function loadStations() {
   if (cache) return cache;
-  const raw = await (await fetch('assets/stations.json?v=202612180850')).json();
+  const raw = await (await fetch('assets/stations.json?v=202612200509')).json();
   const ST = raw.map((r, i) => {
     const lines = r.c.map(c => BY_RGB[c.replace(/rgb\(|\)| /g, '')]).filter(Boolean);
     const name = dec(r.n);
@@ -73,8 +73,10 @@ export const fmtTime = ms => {
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Hints unlock after this many wrong tries on one station.
+// Relay: Hint and Skip unlock after a station is missed this many times.
 export const HINT_AFTER = 4;
+// Free-for-all: Hint unlocks after this many wrong tries per player on one station.
+export const FFA_HINT_AFTER = 3;
 // Level 1: word and letter count as blanks. Level 2: also the first letter of each word.
 export function hintText(name, level) {
   const words = name.split(' ');

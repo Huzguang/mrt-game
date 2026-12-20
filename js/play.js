@@ -1,9 +1,9 @@
 // Player screen: join, wait in the lobby, then play on the map.
-import { loadStations, judge, HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180850';
-import { connect, online } from './net.js?v=202612180850';
-import { timerFx } from './timerfx.js?v=202612180850';
-import { boarding, hopOn, revealScores } from './anim.js?v=202612180850';
-import { createMap } from './map.js?v=202612180850';
+import { loadStations, judge, HINT_AFTER, FFA_HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612200509';
+import { connect, online } from './net.js?v=202612200509';
+import { timerFx } from './timerfx.js?v=202612200509';
+import { boarding, hopOn, revealScores } from './anim.js?v=202612200509';
+import { createMap } from './map.js?v=202612200509';
 
 const $ = s => document.querySelector(s);
 
@@ -162,12 +162,13 @@ export async function runPlayer(room) {
   const curTries = () => (G?.relay ? (tu()?.misses || 0) : (tries.get(panelSt) || 0));
   function updHint() {
     if (panelSt === null || panelSt < 0) return;
-    const n = curTries(), open = n >= HINT_AFTER;
+    const need = G.relay ? HINT_AFTER : FFA_HINT_AFTER;
+    const n = curTries(), open = n >= need;
     const hb = $('#hintbox'), h = $('#hint');
     h.disabled = !open || hintLvl >= 2;
     h.textContent = hintLvl ? 'More hint' : 'Hint';
     $('#skip').hidden = !(G.relay && open && myTurn());
-    $('#lock').textContent = open ? '' : G.relay ? `Hint unlocks after this station is missed ${HINT_AFTER} times (${n}/${HINT_AFTER})` : `Hint unlocks after ${HINT_AFTER} wrong tries (${n}/${HINT_AFTER})`;
+    $('#lock').textContent = open ? '' : G.relay ? `Hint unlocks after this station is missed ${HINT_AFTER} times (${n}/${HINT_AFTER})` : `Hint unlocks after ${need} wrong tries (${n}/${need})`;
     hb.innerHTML = '';
     if (open && hintLvl) { const { label, pat } = hintText(data.ST[panelSt].name, hintLvl); const sp = document.createElement('span'); sp.className = 'pat'; sp.textContent = pat; hb.append(label, sp); }
   }
