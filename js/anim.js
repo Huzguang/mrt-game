@@ -1,7 +1,7 @@
 // Train-themed transitions and the end-of-game score reveal.
 // The train is a generic metro train drawn here; no operator branding.
-import { esc } from './data.js?v=202612200509';
-import { doorChime, muted, setMuted, stopSound } from './sound.js?v=202612200509';
+import { esc } from './data.js?v=202612200514';
+import { doorChime, muted, setMuted, stopSound } from './sound.js?v=202612200514';
 
 const car = (x, front) => `
   <g transform="translate(${x} 0)">
