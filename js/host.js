@@ -1,10 +1,10 @@
 // Host (game admin) screen. The host's browser is the referee: it holds the
 // game state, checks guesses, runs the clocks and broadcasts state to players.
-import { loadStations, inPlay, judge, HINT_AFTER, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612180850';
-import { connect } from './net.js?v=202612180850';
-import { timerFx } from './timerfx.js?v=202612180850';
-import { hopOn, revealScores } from './anim.js?v=202612180850';
-import { createMap } from './map.js?v=202612180850';
+import { loadStations, inPlay, judge, HINT_AFTER, FFA_HINT_AFTER, LINES, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612200509';
+import { connect } from './net.js?v=202612200509';
+import { timerFx } from './timerfx.js?v=202612200509';
+import { hopOn, revealScores } from './anim.js?v=202612200509';
+import { createMap } from './map.js?v=202612200509';
 
 const $ = s => document.querySelector(s);
 const RESULT_MS = 2600;
@@ -324,7 +324,7 @@ export async function runHost(room) {
     document.querySelectorAll('.relay-only').forEach(e => (e.style.display = st.mode === 'relay' ? '' : 'none'));
     $('#modehelp').textContent = st.mode === 'relay'
       ? `Teams take turns. The player on turn gets one guess within the turn time; nobody else can guess. A missed station stays up for the next player. Once it has been missed ${HINT_AFTER} times, the player on turn can use a hint or skip to a new station. Correct stations are shown to everyone.`
-      : `Everyone guesses at once, as many stations as they can. Each team only sees its own finds. A hint unlocks after ${HINT_AFTER} wrong tries on a station.`;
+      : `Everyone guesses at once, as many stations as they can. Each team only sees its own finds. A hint unlocks after ${FFA_HINT_AFTER} wrong tries on a station.`;
     $('#poolcount').textContent = `${inPlay(data.ST, st.lines).length} stations in play.`;
     const n = S.players.length;
     $('#pcount').textContent = `${n} player${n === 1 ? '' : 's'}`;
