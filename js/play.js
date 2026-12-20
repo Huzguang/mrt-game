@@ -1,9 +1,9 @@
 // Player screen: join, wait in the lobby, then play on the map.
-import { loadStations, judge, HINT_AFTER, FFA_HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612200509';
-import { connect, online } from './net.js?v=202612200509';
-import { timerFx } from './timerfx.js?v=202612200509';
-import { boarding, hopOn, revealScores } from './anim.js?v=202612200509';
-import { createMap } from './map.js?v=202612200509';
+import { loadStations, judge, HINT_AFTER, FFA_HINT_AFTER, hintText, TEAM_COLORS, teamName, fmtTime, esc } from './data.js?v=202612200514';
+import { connect, online } from './net.js?v=202612200514';
+import { timerFx } from './timerfx.js?v=202612200514';
+import { boarding, hopOn, revealScores } from './anim.js?v=202612200514';
+import { createMap } from './map.js?v=202612200514';
 
 const $ = s => document.querySelector(s);
 
@@ -84,10 +84,8 @@ export async function runPlayer(room) {
     } else {
       V.innerHTML = `<div class="strip" id="strip" aria-label="Team scores"></div><div class="stage"><div id="wrap"><div class="banner" id="banner"></div>
         <div id="panel" class="no-map" role="dialog" aria-label="Guess the station">
-          <div class="ph-top"><div class="chips" id="chips"></div><button class="x" id="close" aria-label="Close">×</button></div>
-          <form class="g" id="gf" autocomplete="off"><input id="guess" placeholder="Station name" autocapitalize="words" spellcheck="false" aria-label="Station name"><button class="pri" type="submit">Guess</button></form>
-          <div class="fb" id="fb"></div><div class="fb" id="hintbox"></div>
-          <div class="hintrow"><button type="button" id="hint">Hint</button><button type="button" id="skip" hidden>Skip station</button><span class="lock" id="lock"></span></div></div>
+          <form class="g" id="gf" autocomplete="off"><span class="chips" id="chips"></span><input id="guess" placeholder="Station name" autocapitalize="words" spellcheck="false" aria-label="Station name"><button class="pri" type="submit">Guess</button><button type="button" class="x" id="close" aria-label="Close">×</button></form>
+          <div class="prow"><span class="fb" id="fb"></span><button type="button" id="hint" class="sm">Hint</button><button type="button" id="skip" class="sm" hidden>Skip</button><div class="fb" id="hintbox"></div></div></div>
         <div class="sheet no-map" id="sheet"></div><div id="ov"></div></div></div>`;
       $('#close').onclick = closePanel;
       $('#gf').onsubmit = submit;
@@ -152,7 +150,7 @@ export async function runPlayer(room) {
   function openPanel(st) {
     if (panelSt !== st) {
       map?.select(st); panelSt = st;
-      $('#chips').innerHTML = data.ST[st].lines.map(l => `<span class="chip"><b style="background:${l.color}"></b>${l.name}${l.code === 'LRT' ? '' : ' Line'}</span>`).join('');
+      $('#chips').innerHTML = data.ST[st].lines.map(l => { const nm = l.name + (l.code === 'LRT' ? '' : ' Line'); return `<span class="chip" style="background:${l.color}" title="${nm}" aria-label="${nm}">${l.code}</span>`; }).join('');
       const g = $('#guess'); g.value = ''; g.className = ''; g.disabled = false; fb('');
       hintLvl = 0; shownTry = 0; $('#skip').disabled = false; updHint();
       $('#panel').classList.add('show');
@@ -166,9 +164,10 @@ export async function runPlayer(room) {
     const n = curTries(), open = n >= need;
     const hb = $('#hintbox'), h = $('#hint');
     h.disabled = !open || hintLvl >= 2;
-    h.textContent = hintLvl ? 'More hint' : 'Hint';
+    h.textContent = !open ? `Hint ${n}/${need}` : hintLvl ? 'More hint' : 'Hint';
+    h.title = open ? '' : G.relay ? `Hint unlocks after this station is missed ${need} times` : `Hint unlocks after ${need} wrong tries`;
+    h.setAttribute('aria-label', open ? h.textContent : `Hint locked, ${n} of ${need}. ${h.title}`);
     $('#skip').hidden = !(G.relay && open && myTurn());
-    $('#lock').textContent = open ? '' : G.relay ? `Hint unlocks after this station is missed ${HINT_AFTER} times (${n}/${HINT_AFTER})` : `Hint unlocks after ${need} wrong tries (${n}/${need})`;
     hb.innerHTML = '';
     if (open && hintLvl) { const { label, pat } = hintText(data.ST[panelSt].name, hintLvl); const sp = document.createElement('span'); sp.className = 'pat'; sp.textContent = pat; hb.append(label, sp); }
   }
@@ -218,7 +217,7 @@ export async function runPlayer(room) {
     if (G.relay) {
       map.selectable = myTurn() && G.settings.pick === 'player';
       $('#wrap').classList.toggle('nosel', !map.selectable);
-      if (x && x.st != null && x.st !== lastCenter) { lastCenter = x.st; map.centerOn(x.st, myTurn() ? 200 : 0); }
+      if (x && x.st != null && x.st !== lastCenter) { lastCenter = x.st; map.centerOn(x.st, myTurn() ? 110 : 0); }
       if (myTurn() && x.st != null) {
         openPanel(x.st);
         updHint();

@@ -1,7 +1,7 @@
 // Realtime transport. Uses Supabase Realtime (broadcast + presence) when
 // js/config.js has a project URL and key; otherwise a same-device demo mode
 // over BroadcastChannel, so several tabs on one computer can play together.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612200509';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612200514';
 
 export const online = () => Boolean(SUPABASE_URL && SUPABASE_KEY && !/YOUR_/.test(SUPABASE_URL + SUPABASE_KEY));
 
